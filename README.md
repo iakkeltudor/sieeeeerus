@@ -9,7 +9,7 @@ Season 3 was moved over from `Sieeeeerus.xlsx`. The scoring code reproduces ever
 GitHub Pages lets browsers cache these for about 10 minutes, so a phone can keep showing the old version for a while after a deploy. Bump the `?v=` number by one in all four places so the new files get fetched right away:
 
 - `index.html`: the `css/styles.css?v=` link and the `js/app.js?v=` script tag
-- `js/app.js`: the `?v=` on its two imports, `./scoring.js?v=` and `./charts.js?v=`
+- `js/app.js`: the `?v=` on its imports, `./scoring.js?v=`, `./charts.js?v=` and `./stats.js?v=`
 
 The add-a-night page has its own: `add.html` links `css/add.css?v=` and `js/add.js?v=`, and `add.js` imports `./night.js?v=`. Bump those when you change those files.
 
@@ -39,6 +39,7 @@ Add an entry to the end of the `nights` list in `data/season-4.json`. You can do
 | `id` | Name shown on the site, e.g. `"Quiz 1"` or `"Grand Finale"` |
 | `date` | `"YYYY-MM-DD"`, or `null` |
 | `theme` | The night's theme, or `null` |
+| `edition` | Optional. `"girls"` or `"boys"` for a girls quiz or boys quiz. The night is highlighted everywhere it appears on the site (pink for girls, blue for boys) |
 | `attendees` | Who went. Names must match the `players` list at the top of the file exactly, so typos get caught |
 | `guests` | Optional. People at the table who aren't on the players list |
 | `teamSize` | Optional when `attendees` is filled in: it's counted as attendees plus guests. Teams of 7 or more lose points on the night (7: -1, 8: -3, 9: -6, 10: -10) |
@@ -51,7 +52,7 @@ Add an entry to the end of the `nights` list in `data/season-4.json`. You can do
 
 For an AFK night, leave out `rounds` and set `"cheats": ["afk"]`. The night scores the average of every other night.
 
-Remember the comma between nights. If an entry is wrong, the site shows a message saying which night and what to fix.
+Remember the comma between nights. If an entry is wrong, the tests and the "Save quiz night" action refuse it and say which night and what to fix. The site itself doesn't show these as an error box; open the browser console to see them.
 
 ## Players
 
@@ -87,7 +88,7 @@ A red question is worth double, so enter it as 2 (e.g. `"ci": 2`). The site appl
 
 The league table ranks by points, then points per night, then most saves, then fewest lachealas. P is nights attended. Form covers the last 5 nights the person attended.
 
-## BeerTracker
+## Beer d'Or
 
 Each night can list who drank what:
 
@@ -109,6 +110,8 @@ The page only shows how many beers each person drank, not which ones, but the be
 },
 "beerTypes": { "Birra": 18, "Ciuc": 12 }
 ```
+
+Someone on the players list can have beers on a night they aren't in `attendees` for: that means they were at the quiz but played for another team. Their beers count towards their own Beer d'Or total (marked as "with another team"), but not towards the team's per-night figure or Beers vs brains.
 
 `beerTypes` only shows up as a note in that night's details. If both are given, their totals must match — the site flags it if they don't.
 

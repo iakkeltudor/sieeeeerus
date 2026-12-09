@@ -151,15 +151,13 @@
       "id": "Quiz 6",
       "date": "2026-11-17",
       "theme": "Sports / Football",
+      "edition": "boys",
       "attendees": ["Iakkel", "Dragos", "Marc", "Muri", "Alin", "Madaras", "Paul", "Matei"],
       "place": 4,
       "rounds": [9, 9, 6.5, 9.5, 9, 11, 9, 9.5],
       "topics": { "4": "Sports", "5": "Football", "7": "Perle Fotbal RO" },
       "joker": 5,
-      "scoreAdjustment": {
-        "standings": 2,
-        "reason": "suntem smecheri"
-      },
+      "scoreAdjustment": { "standings": 2, "reason": "suntem smecheri" },
       "cheats": ["tripleJoker"],
       "personal": {
         "1": { "Marc": { "ci": 1 }, "Paul": { "save": 2 } },
@@ -183,6 +181,7 @@
       "id": "Quiz 7",
       "date": "2026-11-24",
       "theme": "Literature / dm",
+      "edition": "girls",
       "attendees": ["Iakkel", "Dragos", "Marc", "Alin", "Vica", "Daria", "Laura"],
       "place": 1,
       "rounds": [11, 11, 11, 6, 9, 11, 11, 10.25],

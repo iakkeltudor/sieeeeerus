@@ -107,3 +107,20 @@ test('cleanNight drops empties and puts keys in the order the files use', () => 
   assert.deepEqual(n.topics, { 5: 'Maps' });
   assert.deepEqual(Object.keys(n.personal), ['1', 'night']); // round 3 had only a zero
 });
+
+test('editing a girls quiz keeps its edition and the beers of someone who was with another team', () => {
+  const current = season();
+  const q7 = current.nights.find((n) => n.id === 'Quiz 7');
+  assert.equal(q7.edition, 'girls');
+  assert.ok(!q7.attendees.includes('Madaras') && q7.beers.Madaras, 'Quiz 7 has away beers for Madaras');
+  const { season: next } = applyNight({ season: 4, mode: 'edit', night: q7 }, current);
+  const saved = next.nights.find((n) => n.id === 'Quiz 7');
+  assert.equal(saved.edition, 'girls');
+  assert.deepEqual(saved.beers.Madaras, q7.beers.Madaras);
+  assert.equal(formatSeason(next), read('season-4.json'), 'saving it unchanged changes nothing in the file');
+});
+
+test('edition must be girls or boys', () => {
+  assert.ok(problemsOf(() => apply({ edition: 'mixed' }))[0].includes('edition'));
+  assert.equal(apply({ edition: 'boys' }).season.nights.at(-1).edition, 'boys');
+});

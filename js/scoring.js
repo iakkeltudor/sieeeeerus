@@ -84,6 +84,7 @@ export function validateNight(night, roster = null) {
     }
   }
   for (const c of cheats) if (!(c in CHEATS)) problems.push(`unknown cheat "${c}"`);
+  if (night.edition != null && !['girls', 'boys'].includes(night.edition)) problems.push(`edition must be "girls" or "boys", not "${night.edition}"`);
   if (night.personal != null) {
     const reported = new Set();
     for (const [round, people] of Object.entries(night.personal)) {
@@ -108,8 +109,9 @@ export function validateNight(night, roster = null) {
   if (night.beers != null) {
     if (typeof night.beers !== 'object' || Array.isArray(night.beers)) problems.push('beers must look like { "Name": { "Beer": 2 } }');
     else for (const [name, drinks] of Object.entries(night.beers)) {
+      // Beers for someone who isn't in `attendees` are allowed on purpose: they were at the same
+      // quiz but played for another team, and their beers still count towards the Beer d'Or.
       if (roster && !roster.includes(name)) problems.push(`beers: "${name}" is not in the season's players list`);
-      else if (Array.isArray(night.attendees) && !night.attendees.includes(name)) problems.push(`beers: ${name} has beers but isn't listed as attending`);
       for (const [beer, count] of Object.entries(drinks ?? {})) {
         if (!beer.trim()) problems.push(`beers: ${name} has a beer with no name`);
         if (typeof count !== 'number' || count <= 0) problems.push(`beers: ${name}'s ${beer || 'beer'} count must be a number above 0`);
@@ -220,9 +222,13 @@ export function scoreSeason(season) {
   };
 }
 
-// BeerTracker ----------------------------------------------------------------
+// Beer d'Or ------------------------------------------------------------------
 // night.beers = { "<player>": { "<beer name>": count } }. A night counts as logged once it
 // has a `beers` entry, so per-night averages ignore nights nobody wrote down.
+//
+// Someone can have beers on a night without being in `attendees`: they were at the quiz but
+// played for another team. Those beers count towards their own total (and are reported as
+// `away`), but not towards anything about how the team did.
 //
 // Sometimes who-drank-what isn't known, only the night's total per beer (e.g. from a tab) -
 // night.beerTypes = { "<beer name>": count } covers that. It feeds the team-wide "what we
@@ -254,10 +260,13 @@ export function beerStats(players, nights) {
   const rows = players.map((name, order) => {
     const mine = new Map(); // key -> count
     let total = 0;
+    let away = 0; // beers drunk at the quiz while playing for another team
     let nightsLogged = 0;
     for (const n of logged) {
-      if (Array.isArray(n.attendees) && n.attendees.includes(name)) nightsLogged++;
       const drinks = n.beers[name];
+      const went = Array.isArray(n.attendees) && n.attendees.includes(name);
+      // A night counts for someone if they were on the team, or drank there with another team.
+      if (went || drinks) nightsLogged++;
       if (!drinks) continue;
       let tonight = 0;
       for (const [beer, count] of Object.entries(drinks)) {
@@ -269,10 +278,12 @@ export function beerStats(players, nights) {
         if (!n.beerTypes && k === UNKNOWN_BEER) untyped += count;
       }
       total += tonight;
+      const elsewhere = Array.isArray(n.attendees) && !went;
+      if (elsewhere) away += tonight;
       if (tonight && (!record || tonight > record.count)) record = { count: tonight, holders: [] };
-      if (tonight && tonight === record.count) record.holders.push({ player: name, night: n.id });
+      if (tonight && tonight === record.count) record.holders.push({ player: name, night: n.id, away: elsewhere });
     }
-    return { name, order, mine, total: tidy(total), nightsLogged, perNight: nightsLogged ? tidy(total / nightsLogged) : null };
+    return { name, order, mine, total: tidy(total), away: tidy(away), nightsLogged, perNight: nightsLogged ? tidy(total / nightsLogged) : null };
   });
 
   for (const n of logged) {
@@ -297,10 +308,13 @@ export function beerStats(players, nights) {
   });
 
   const total = tidy(sum(rows.map((r) => r.total)));
+  const away = tidy(sum(rows.map((r) => r.away)));
   return {
     nights: logged.length,
     total,
-    perNight: logged.length ? tidy(total / logged.length) : null,
+    away,
+    // The team's own beers per night, so someone drinking with another team doesn't count.
+    perNight: logged.length ? tidy((total - away) / logged.length) : null,
     record,
     rows,
     untyped,

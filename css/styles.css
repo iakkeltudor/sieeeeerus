@@ -23,6 +23,15 @@
   --race-3: #1baf7a;
   --race-4: #eda100;
   --race-5: #e87ba4;
+  /* Special nights: girls quiz and boys quiz. */
+  --girls: #d6337f;
+  --girls-soft: rgba(214, 51, 127, 0.1);
+  --boys: #1f6feb;
+  --boys-soft: rgba(31, 111, 235, 0.1);
+  /* Beer d'Or */
+  --gold-ink: #8a5a00;
+  --beer: #f0a30a;
+  --beer-deep: #c97a00;
 
   --display: "Bricolage Grotesque", system-ui, sans-serif;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -49,6 +58,13 @@
     --race-3: #199e70;
     --race-4: #c98500;
     --race-5: #d55181;
+    --girls: #f06aa8;
+    --girls-soft: rgba(240, 106, 168, 0.14);
+    --boys: #5b9dff;
+    --boys-soft: rgba(91, 157, 255, 0.14);
+    --gold-ink: #f3c552;
+    --beer: #f5b52e;
+    --beer-deep: #d98a0b;
   }
 }
 
@@ -326,8 +342,11 @@ tr.open .night-btn .chev { transform: rotate(90deg); }
 .chart.race { margin-top: 20px; }
 
 /* Stats -------------------------------------------------------------------- */
-.stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
-@media (max-width: 860px) { .stat-grid { grid-template-columns: minmax(0, 1fr); } }
+.stat-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+/* Wider screens: packStats() in app.js deals the panels into two columns, each into whichever is
+   shorter, so a short panel next to a long one doesn't leave a gap below it. */
+.stat-grid.packed { display: flex; gap: 20px; align-items: flex-start; }
+.stat-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .stat-panel { padding: 18px 18px 14px; }
 .stat-panel h3 { margin-bottom: 4px; }
 .stat-panel .sub { color: var(--ink-2); font-size: 0.9rem; margin-bottom: 12px; }
@@ -376,12 +395,85 @@ tr.open .night-btn .chev { transform: rotate(90deg); }
 .matrix-note { margin-top: 8px; font-size: 0.85rem; }
 .byround.with-what .what { text-align: left; font-size: 0.82rem; padding: 0 10px 0 14px; white-space: nowrap; }
 
-/* BeerTracker ------------------------------------------------------------- */
+/* Special nights: girls quiz / boys quiz ---------------------------------- */
+.ed-girls { --ed: var(--girls); --ed-soft: var(--girls-soft); }
+.ed-boys { --ed: var(--boys); --ed-soft: var(--boys-soft); }
+.edition {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+  padding: 1px 9px 1px 7px; border-radius: 999px; color: #fff;
+}
+.edition.ed-girls { background: linear-gradient(135deg, #ff8cc6, #d6337f); }
+.edition.ed-boys { background: linear-gradient(135deg, #5fb4ff, #1f4fd1); }
+/* Grid row: a coloured edge on the night name and a light wash over the row. */
+.night-row.ed-girls > th, .night-row.ed-boys > th { box-shadow: inset 4px 0 0 var(--ed); background: linear-gradient(90deg, var(--ed-soft), transparent 70%), var(--surface); }
+.night-row.ed-girls > .total-cell, .night-row.ed-boys > .total-cell { background: var(--ed-soft); border-radius: 4px; }
+.night-row.ed-girls .night-btn strong, .night-row.ed-boys .night-btn strong { color: var(--ed); }
+.night-card.ed-girls, .night-card.ed-boys { box-shadow: 0 0 0 1.5px var(--ed), 0 6px 18px var(--ed-soft); }
+.night-card.ed-girls .card-head strong, .night-card.ed-boys .card-head strong { color: var(--ed); }
+/* A night's name in text, tables and tabs. */
+.nid { color: var(--ed); font-weight: 700; white-space: nowrap; }
+.nid-mark { font-size: 0.85em; margin-left: 2px; }
+.att-night.ed-girls, .att-night.ed-boys { background: var(--ed-soft); border-radius: 4px; }
+.matrix-tabs button.ed-tab { box-shadow: inset 0 0 0 1.5px var(--ed); }
+.matrix-tabs button.ed-tab[aria-selected="true"] { background: var(--ed); }
+.matrix-tabs button.ed-tab[aria-selected="true"] .nid { color: #fff; }
+.chart text.ed-label { fill: var(--ed); font-weight: 700; }
+
+/* Beer d'Or ----------------------------------------------------------------- */
+.dor-title { display: flex; align-items: center; gap: 10px; }
+.dor-word { background: linear-gradient(100deg, #a56f00, #e9b530 45%, #a56f00); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.dor-cup { font-size: 0.9em; }
+@media (prefers-color-scheme: dark) {
+  .dor-word { background-image: linear-gradient(100deg, #e0a526, #ffe08a 45%, #e0a526); }
+}
+@media (max-width: 720px) { .foam-cell { width: 28%; min-width: 56px; } .dor-holder { padding: 14px 16px; gap: 14px; } .dor-medal { width: 52px; height: 52px; font-size: 1.6rem; } }
+.dor-holder {
+  display: flex; align-items: center; gap: 18px; margin-bottom: 24px; padding: 18px 22px; max-width: 620px;
+  border-radius: var(--radius); position: relative; overflow: hidden;
+  background: linear-gradient(120deg, #fff4cf, #f7d572 55%, #e9b23c);
+  color: #3d2a00;
+  box-shadow: inset 0 0 0 1px rgba(138, 90, 0, 0.25), 0 10px 28px rgba(201, 133, 0, 0.18);
+}
+/* A slow glint across the card. */
+.dor-holder::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dor-holder::after { animation: glint 5s ease-in-out 1s infinite; }
+  @keyframes glint { 0%, 70% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+}
+.dor-medal {
+  flex: none; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 2rem;
+  background: radial-gradient(circle at 35% 30%, #fff7d6, #e0aa2a 70%, #a86f00);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6), 0 4px 10px rgba(120, 80, 0, 0.35);
+}
+.dor-eyebrow { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
+.dor-name { font-family: var(--display); font-size: clamp(1.7rem, 5vw, 2.3rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+.dor-meta { font-size: 0.95rem; margin-top: 2px; }
 .beer-figures { margin-bottom: 20px; }
 .beer-figures .dd-sub { font-size: 0.85rem; font-weight: 400; color: var(--ink-2); }
-.beer-board { padding: 6px 10px; max-width: 520px; }
+.beer-board { padding: 6px 10px; max-width: 620px; }
 .beer-table { width: 100%; }
 .beer-table .beer-name { font-weight: 600; white-space: normal; text-align: left; }
+.beer-table tr.dor-leader > * { background: rgba(240, 163, 10, 0.1); }
+.beer-table tr.dor-leader .beer-name { color: var(--gold-ink); }
+.beer-away { display: block; font-size: 0.75rem; font-weight: 400; color: var(--ink-2); }
+.away-tag {
+  display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  padding: 0 6px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--axis); color: var(--ink-2); vertical-align: 1px;
+}
+/* Each person's total as a glass filling up, relative to the leader. */
+.foam-cell { width: 40%; min-width: 90px; }
+.foam { display: block; height: 12px; border-radius: 6px; background: var(--grid); overflow: hidden; }
+.foam i {
+  display: block; height: 100%; width: var(--fill); border-radius: 6px;
+  background: linear-gradient(90deg, var(--beer-deep), var(--beer));
+  box-shadow: inset -5px 0 0 rgba(255, 255, 255, 0.85);
+}
+.beer-foot { margin-top: 10px; font-size: 0.85rem; max-width: 62ch; }
 
 /* Phone layouts ---------------------------------------------------------- */
 .mob-only { display: none; }

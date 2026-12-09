@@ -1,9 +1,9 @@
 // The ?v= on these two imports (and on index.html's links to this file and to styles.css) is a
 // manual cache-buster: GitHub Pages lets browsers cache these files for ~10 minutes, so bump every
 // "v=" by one, in all four places, whenever this file, scoring.js, charts.js or styles.css changes.
-import { ROUNDS, CHEATS, PERSONAL, MAX_ROUND_SCORE, scoreSeason, validateNight, teamSizeDeduction, nightPersonal } from './scoring.js?v=8';
-import { fmt, ordinal, shortId, pointsChart, roundsChart, raceChart, raceTop, RACE_COLOURS, scoreColor, rampSwatches, bindTip, hideTip } from './charts.js?v=8';
-import { race, specialists, teamSize, partnerships, beersVsBrains, streaks, jokers } from './stats.js?v=8';
+import { ROUNDS, CHEATS, PERSONAL, MAX_ROUND_SCORE, scoreSeason, validateNight, teamSizeDeduction, nightPersonal } from './scoring.js?v=9';
+import { fmt, ordinal, shortId, pointsChart, roundsChart, raceChart, raceTop, RACE_COLOURS, scoreColor, rampSwatches, bindTip, hideTip, setEditions, EDITION_MARK } from './charts.js?v=9';
+import { race, specialists, teamSize, partnerships, beersVsBrains, streaks, jokers } from './stats.js?v=9';
 
 const app = document.getElementById('app');
 const tabs = document.getElementById('season-tabs');
@@ -13,6 +13,23 @@ let index = null;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const signed = (x) => (x > 0 ? `+${fmt(x)}` : x < 0 ? `−${fmt(-x)}` : '0');
+
+// Special nights: "edition": "girls" or "boys" in the season file. Every place a night's name
+// appears gets its colour and mark, so you can spot them anywhere on the page.
+const EDITIONS = {
+  girls: { label: 'Girls quiz', mark: EDITION_MARK.girls },
+  boys: { label: 'Boys quiz', mark: EDITION_MARK.boys },
+};
+let editionOf = new Map(); // night id -> edition, for the season on screen
+const edClass = (ed) => (EDITIONS[ed] ? ` ed-${ed}` : '');
+const editionBadge = (ed) => (EDITIONS[ed] ? `<span class="edition${edClass(ed)}"><span aria-hidden="true">${EDITIONS[ed].mark}</span>${EDITIONS[ed].label}</span>` : '');
+// A night's name in running text: "Quiz 7" becomes a tinted "Quiz 7 ♀" on special nights.
+function nid(id, short = false) {
+  const ed = editionOf.get(id);
+  const text = esc(short ? shortId(id) : id);
+  if (!EDITIONS[ed]) return text;
+  return `<span class="nid${edClass(ed)}" title="${EDITIONS[ed].label}">${text}<span class="nid-mark" aria-label=", ${EDITIONS[ed].label}">${EDITIONS[ed].mark}</span></span>`;
+}
 
 async function getJson(path) {
   const res = await fetch(path, { cache: 'no-cache' });
@@ -29,8 +46,11 @@ async function load() {
     index = await getJson('data/seasons.json');
     seasons = await Promise.all(index.seasons.map(async (meta) => {
       const raw = await getJson(`data/${meta.file}`);
+      // Data problems go to the browser console rather than a box on the page. The tests and
+      // the "Save quiz night" action still refuse anything invalid before it is published.
       const problems = raw.nights.flatMap((n, i) => validateNight(n, raw.players?.length ? raw.players : null).map((p) => `${n.id ?? `night ${i + 1}`}: ${p}`));
-      return { ...scoreSeason(raw), status: meta.status, file: meta.file, problems };
+      if (problems.length) console.warn(`Entries in ${meta.file} need fixing:\n${problems.join('\n')}`);
+      return { ...scoreSeason(raw), status: meta.status, file: meta.file };
     }));
   } catch (err) {
     app.innerHTML = `<div class="error"><strong>The results could not be loaded.</strong><p>${esc(err.message)}</p></div>`;
@@ -70,10 +90,8 @@ function renderTabs(active) {
 // Page -------------------------------------------------------------------
 function render(season) {
   const parts = [];
-  if (season.problems.length) {
-    parts.push(`<div class="error"><strong>Some entries in ${esc(season.file)} need fixing</strong>
-      <ul>${season.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>`);
-  }
+  editionOf = new Map(season.nights.filter((n) => EDITIONS[n.edition]).map((n) => [n.id, n.edition]));
+  setEditions(season.nights);
   if (!season.summary.played) {
     const previous = seasons.find((s) => s.season !== season.season && s.summary.played);
     parts.push(`<section class="empty">
@@ -112,6 +130,7 @@ function render(season) {
   app.innerHTML = parts.join('');
 
   drawCharts(season);
+  packStats();
   wireGrid(season);
   wireMatrix();
   renderJump();
@@ -145,6 +164,30 @@ function drawCharts(season) {
   }
 }
 
+// Stats panels on wide screens: two columns, each panel going into whichever column is shorter
+// so far, which keeps the columns' bottoms close. Phones keep the plain single column.
+const wideStats = window.matchMedia('(min-width: 861px)');
+function packStats() {
+  const grid = app.querySelector('.stat-grid');
+  if (!grid) return;
+  const panels = [...grid.querySelectorAll('.stat-panel')];
+  panels.forEach((p, i) => { p.dataset.i ??= i; });
+  panels.sort((a, b) => a.dataset.i - b.dataset.i);
+  grid.classList.toggle('packed', wideStats.matches);
+  if (!wideStats.matches) { grid.replaceChildren(...panels); return; }
+  const cols = [0, 1].map(() => Object.assign(document.createElement('div'), { className: 'stat-col' }));
+  grid.replaceChildren(...cols);
+  const heights = [0, 0];
+  for (const p of panels) {
+    const i = heights[0] <= heights[1] ? 0 : 1;
+    cols[i].appendChild(p);
+    heights[i] += p.offsetHeight;
+  }
+}
+wideStats.addEventListener('change', packStats);
+// The display font changes panel heights once it arrives, so pack again then.
+document.fonts?.ready.then(packStats);
+
 let resizeTimer;
 let lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
@@ -154,6 +197,7 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => {
     const season = seasons.find((s) => tabs.querySelector('[aria-current="true"]')?.dataset.season == s.season);
     if (season?.summary.played) drawCharts(season);
+    packStats();
   }, 150);
 });
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => seasons.length && route());
@@ -228,13 +272,13 @@ function nightRow(n, i, players) {
   }
   const boost = n.generalPoints - n.nightPoints;
   const place = n.place ? placeBadge(n.place) : '<span class="muted">–</span>';
-  return `<tr data-row="${i}">
+  return `<tr data-row="${i}" class="night-row${edClass(n.edition)}">
       <th scope="row" class="night-cell">
         <button type="button" class="night-btn" aria-expanded="false" aria-controls="detail-${i}">
           <strong>${esc(n.id)}<span class="chev" aria-hidden="true">›</span></strong>
           <span class="theme">${n.theme ? esc(n.theme) : '<span class="muted">Theme not recorded</span>'}</span>
         </button>
-        ${chips ? `<div class="chips">${chips}</div>` : ''}
+        ${chips || n.edition ? `<div class="chips">${editionBadge(n.edition)}${chips}</div>` : ''}
       </th>
       ${cells}
       <td class="total-cell">${fmt(n.nightPoints)}</td>
@@ -260,13 +304,13 @@ function nightCard(n, i, players) {
   }
   const boost = n.generalPoints - n.nightPoints;
   const place = n.place ? placeBadge(n.place) : '';
-  return `<li class="night-card${MEDALS[n.place] ? ` medal-${MEDALS[n.place]}` : ''}">
+  return `<li class="night-card${MEDALS[n.place] ? ` medal-${MEDALS[n.place]}` : ''}${edClass(n.edition)}">
       <div class="card-head">
         <div><strong>${esc(n.id)}</strong>
           <span class="theme">${n.theme ? esc(n.theme) : '<span class="muted">Theme not recorded</span>'}</span></div>
         ${place}
       </div>
-      ${chips ? `<div class="chips">${chips}</div>` : ''}
+      ${chips || n.edition ? `<div class="chips">${editionBadge(n.edition)}${chips}</div>` : ''}
       ${squares}
       <dl class="card-totals">
         <div><dt>Quiz night</dt><dd>${fmt(n.nightPoints)}</dd></div>
@@ -281,6 +325,7 @@ function nightCard(n, i, players) {
 
 function detail(n, players, compact = false) {
   const facts = [
+    EDITIONS[n.edition] && ['Edition', editionBadge(n.edition)],
     n.date && ['Date', esc(n.date)],
     n.teamSize && ['Team size', n.teamSize],
     n.place && ['Place', ordinal(n.place)],
@@ -296,9 +341,10 @@ function detail(n, players, compact = false) {
     ? `<div><h4>Beers</h4>${beerTypeNote}<ul>${beerEntries.map(([name, d]) => {
         const total = Object.values(d).reduce((a, c) => a + c, 0);
         const keys = Object.keys(d);
-        const detail = keys.length === 1 && keys[0].trim().toLowerCase() === 'unknown'
+        let detail = keys.length === 1 && keys[0].trim().toLowerCase() === 'unknown'
           ? 'type not recorded'
           : esc(Object.entries(d).map(([k, c]) => `${fmt(c)} ${k.trim()}`).join(', '));
+        if (Array.isArray(n.attendees) && !n.attendees.includes(name)) detail = `with another team, ${detail}`;
         return `<li><span>${esc(name)} <span class="secondary small">${detail}</span></span><span class="num">${fmt(total)}</span></li>`;
       }).join('')}</ul></div>`
     : beerTypeNote ? `<div><h4>Beers</h4>${beerTypeNote}</div>` : '';
@@ -352,7 +398,7 @@ function wireGrid(season) {
       s === n.best && 'Our best round of the night',
       s === n.worst && n.best !== n.worst && 'Our worst round of the night',
     ].filter(Boolean);
-    bindTip(td, `<strong>${esc(n.id)}, round ${r.n}</strong>
+    bindTip(td, `<strong>${nid(n.id)}, round ${r.n}</strong>
       <div class="secondary">${esc(topic ?? r.name)}</div>
       <div class="row"><span>Score</span><b>${fmt(s)} of ${MAX_ROUND_SCORE}</b></div>
       ${notes.map((x) => `<div>${x}</div>`).join('')}`);
@@ -520,7 +566,7 @@ function statsSection(season) {
     if (bb.team.length > 1) {
       const most = [...bb.team].sort((a, b) => b.beers - a.beers)[0];
       const fewest = [...bb.team].sort((a, b) => a.beers - b.beers)[0];
-      const night = (n) => `${esc(n.id)} (${fmt(n.beers)} beers): ${fmt(n.score)} points${n.place ? `, ${ordinal(n.place)}` : ''}`;
+      const night = (n) => `${nid(n.id)} (${fmt(n.beers)} beers): ${fmt(n.score)} points${n.place ? `, ${ordinal(n.place)}` : ''}`;
       line = `<p class="stat-line">Most beers: ${night(most)}. Fewest: ${night(fewest)}.</p>`;
     }
     panels.push(statPanel('Beers vs brains', `Personal points per beer, over the ${bb.nights} night${bb.nights === 1 ? '' : 's'} with beers logged.`, `${line}${statTable(
@@ -548,7 +594,7 @@ function statsSection(season) {
       ? `Every joker this season went on round ${fav.round}.`
       : fav && fav.count > 1 ? `Favourite round: ${fav.round} (${fav.count} of ${j.played}).` : '';
     const chips = j.nights.map((n) => `<li class="joker-chip ${n.hit ? 'hit' : 'miss'}">
-        <span class="jc-id">${esc(shortId(n.id))}</span>
+        <span class="jc-id">${nid(n.id, true)}</span>
         <span class="jc-round">R${n.round}</span>
         <span class="jc-score num">${fmt(n.score)}/${fmt(n.best)}</span>
         <span class="jc-mark">${n.hit ? '✓ best' : `✗ ${signed(n.score - n.best)}`}</span>
@@ -648,13 +694,13 @@ function byRoundSection(season) {
       const v = matrixTable(nightRows[i], nightMax, { detail: true });
       const total = nightRows[i].reduce((a, p) => a + p.points, 0);
       return {
-        id: `n${i}`, label: n.id, html: v.table,
-        head: `<div class="matrix-head"><strong>${esc(n.id)}</strong>${n.theme ? `<span class="secondary">${esc(n.theme)}</span>` : ''}${n.place ? placeBadge(n.place) : ''}<span class="matrix-total secondary">${pointsText(total)} personal points in total</span></div>`,
+        id: `n${i}`, label: n.id, edition: n.edition, html: v.table,
+        head: `<div class="matrix-head"><strong>${esc(n.id)}</strong>${n.theme ? `<span class="secondary">${esc(n.theme)}</span>` : ''}${editionBadge(n.edition)}${n.place ? placeBadge(n.place) : ''}<span class="matrix-total secondary">${pointsText(total)} personal points in total</span></div>`,
         note: `Everyone who went to ${esc(n.id)}.${v.hasUnassigned ? ' “?” is points where the round wasn’t recorded.' : ''}`,
       };
     }),
   ];
-  const tabs = views.map((v, i) => `<button type="button" role="tab" id="mtab-${v.id}" aria-controls="mview-${v.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${esc(v.label)}</button>`).join('');
+  const tabs = views.map((v, i) => `<button type="button" role="tab" id="mtab-${v.id}" aria-controls="mview-${v.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"${v.edition ? ` class="ed-tab${edClass(v.edition)}"` : ''}>${v.edition ? nid(v.label) : esc(v.label)}</button>`).join('');
   const panels = views.map((v, i) => `<div role="tabpanel" id="mview-${v.id}" aria-labelledby="mtab-${v.id}" class="matrix-view"${i === 0 ? '' : ' hidden'}>
       ${v.head ?? ''}
       <div class="panel sheet-scroll fit">${v.html}</div>
@@ -732,34 +778,60 @@ function nightPersonalTable(n, players) {
     </table></div></div>`;
 }
 
-// BeerTracker ------------------------------------------------------------
+// Beer d'Or ----------------------------------------------------------------
 const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const awayNote = '<span class="away-tag" title="Drank at the quiz while playing for another team">away</span>';
 
 // "Marc on Quiz 1", or "Iakkel, Marc and Muri on Quiz 1", or "Ana on Quiz 1 and Bogdan on Quiz 2".
 function recordText(holders) {
+  const who = (h) => `${esc(h.player)}${h.away ? ` ${awayNote}` : ''}`;
   const nights = [...new Set(holders.map((h) => h.night))];
-  if (nights.length === 1) return `${andList(holders.map((h) => esc(h.player)))} on ${esc(nights[0])}`;
-  return andList(holders.map((h) => `${esc(h.player)} on ${esc(h.night)}`));
+  if (nights.length === 1) return `${andList(holders.map(who))} on ${nid(nights[0])}`;
+  return andList(holders.map((h) => `${who(h)} on ${nid(h.night)}`));
 }
 
 function beerSection(season) {
   const b = season.beers;
   const head = `<div class="section-head">
-      <h2>BeerTracker</h2>
-      <p>${b.nights ? `How many we drank, over ${b.nights} night${b.nights === 1 ? '' : 's'}.` : 'How many we drank.'}</p>
+      <h2 class="dor-title"><span class="dor-cup" aria-hidden="true">🏆</span><span class="dor-word">Beer d’Or</span></h2>
+      <p>The season’s most prestigious individual award. No jury, no votes: decided by volume alone${b.nights ? `, over ${b.nights} night${b.nights === 1 ? '' : 's'}` : ''}.</p>
     </div>`;
   if (!b.nights) {
-    return `<section class="section" id="beers" data-jump="Beers">${head}<p class="secondary">No beers logged yet this season.</p></section>`;
+    return `<section class="section beer-dor" id="beers" data-jump="Beer d’Or">${head}<p class="secondary">No beers logged yet this season. The trophy is up for grabs.</p></section>`;
   }
+
   // Skip people who weren't at any night where beers were written down.
-  const board = b.rows.filter((p) => p.nightsLogged || p.total).map((p) => `<tr>
-      <td class="rank num">${p.rank}</td>
-      <th scope="row" class="beer-name">${esc(p.name)}</th>
+  const ranked = b.rows.filter((p) => p.nightsLogged || p.total);
+  const best = ranked[0]?.total ?? 0;
+  const holders = ranked.filter((p) => p.rank === 1 && p.total > 0);
+  const chaser = ranked.find((p) => p.rank !== 1);
+  let lead = '';
+  if (holders.length > 1) lead = 'Shared at the top. Someone order another round.';
+  else if (chaser) lead = `${fmt(best - chaser.total)} clear of ${esc(chaser.name)}.`;
+
+  const spotlight = holders.length ? `<div class="dor-holder">
+      <div class="dor-medal" aria-hidden="true">🍺</div>
+      <div>
+        <p class="dor-eyebrow">Current holder${holders.length > 1 ? 's' : ''}</p>
+        <p class="dor-name">${andList(holders.map((p) => esc(p.name)))}</p>
+        <p class="dor-meta"><b class="num">${fmt(best)}</b> beers${holders.length === 1 && holders[0].perNight != null ? ` · ${fmt(holders[0].perNight, 1)} a night` : ''}${lead ? ` · ${lead}` : ''}</p>
+      </div>
+    </div>` : '';
+
+  const rankCell = (p) => (MEDALS[p.rank] && p.total > 0
+    ? `<span class="medal rank-medal ${MEDALS[p.rank]}" aria-label="${ordinal(p.rank)}">${p.rank}</span>`
+    : p.rank);
+  const board = ranked.map((p) => `<tr${p.rank === 1 && p.total > 0 ? ' class="dor-leader"' : ''}>
+      <td class="rank num">${rankCell(p)}</td>
+      <th scope="row" class="beer-name">${esc(p.name)}${p.away ? `<span class="beer-away">incl. ${fmt(p.away)} with another team</span>` : ''}</th>
+      <td class="foam-cell"><span class="foam" style="--fill:${best ? ((p.total / best) * 100).toFixed(1) : 0}%"><i></i></span></td>
       <td class="num pts">${fmt(p.total)}</td>
       <td class="num c secondary">${p.perNight != null ? fmt(p.perNight, 1) : '–'}</td>
     </tr>`).join('');
-  return `<section class="section" id="beers" data-jump="Beers">
+
+  return `<section class="section beer-dor" id="beers" data-jump="Beer d’Or">
     ${head}
+    ${spotlight}
     <dl class="figures beer-figures">
       <div><dt>Beers this season</dt><dd>${fmt(b.total)}</dd></div>
       <div><dt>Per night, whole team</dt><dd>${fmt(b.perNight, 1)}</dd></div>
@@ -767,10 +839,11 @@ function beerSection(season) {
     </dl>
     <div class="panel beer-board">
       <table class="sheet league beer-table">
-        <thead><tr><th scope="col" class="rank">#</th><th scope="col">Player</th><th scope="col" class="pts">Beers</th><th scope="col" class="c" title="Per night attended">/night</th></tr></thead>
+        <thead><tr><th scope="col" class="rank">#</th><th scope="col">Player</th><th scope="col" class="foam-cell"><span class="sr-only">Compared with the leader</span></th><th scope="col" class="pts">Beers</th><th scope="col" class="c" title="Per night with beers logged">/night</th></tr></thead>
         <tbody>${board}</tbody>
       </table>
     </div>
+    ${b.away ? '<p class="beer-foot secondary">Beers drunk at the quiz while playing for another team still count towards the Beer d’Or, but not towards the team’s per-night figure.</p>' : ''}
   </section>`;
 }
 
@@ -778,7 +851,7 @@ function beerSection(season) {
 function attendanceSection(season) {
   const nights = season.nights.filter((n) => n.played);
   const { rows, tracked } = season.attendance;
-  const head = nights.map((n) => `<th scope="col" class="att-night" title="${esc(n.theme ?? n.id)}">${esc(shortId(n.id))}</th>`).join('');
+  const head = nights.map((n) => `<th scope="col" class="att-night${edClass(n.edition)}" title="${esc(n.theme ?? n.id)}">${nid(n.id, true)}</th>`).join('');
   const body = rows.map((p) => {
     const cells = nights.map((n) => {
       if (!Array.isArray(n.attendees)) return '<td class="att"><span class="muted" title="Not recorded">–</span></td>';
@@ -814,7 +887,7 @@ function cheatsSection(season) {
       status = used.map((n) => {
         const gain = key === 'afk' ? n.generalPoints : key === 'tripleJoker' ? n.tripleExtra : key === 'noYou' ? n.noYouExtra : n.reinforcementsRelief;
         const label = key === 'afk' ? `${fmt(gain)} points without playing` : `<span class="gain">${signed(gain)}</span> standings points`;
-        return `<p class="status">Used on ${esc(n.id)}: ${label}</p>`;
+        return `<p class="status">Used on ${nid(n.id)}: ${label}</p>`;
       }).join('');
     }
     return `<div class="cheat"><h3>${esc(c.name)}</h3><p class="rule">${esc(c.rule)}</p>${status}</div>`;

@@ -116,9 +116,10 @@ export function beersVsBrains(season) {
   })
     .filter((r) => r.beers > 0)
     .sort((a, b) => b.perBeer - a.perBeer || a.beers - b.beers);
+  // Only the team's own beers: someone drinking with another team didn't affect our score.
   const team = nights.map((n) => ({
     id: n.id,
-    beers: sum(Object.keys(n.beers).map((name) => beersOf(n, name))),
+    beers: sum(Object.keys(n.beers).filter((name) => went(n, name)).map((name) => beersOf(n, name))),
     score: n.nightPoints,
     place: n.place ?? null,
   }));

@@ -3,7 +3,9 @@
 // or throws a readable error. Game rules (scores, teams, cheats) are checked separately by
 // validateNight() in scoring.js.
 
-export const NIGHT_KEYS = ['id', 'date', 'theme', 'attendees', 'guests', 'place', 'rounds', 'topics', 'joker', 'cheats', 'personal', 'beers', 'beerTypes'];
+export const NIGHT_KEYS = ['id', 'date', 'theme', 'edition', 'attendees', 'guests', 'place', 'rounds', 'topics', 'joker', 'cheats', 'personal', 'beers', 'beerTypes'];
+// Special nights, highlighted on the site: "edition": "girls" or "boys".
+export const EDITIONS = ['girls', 'boys'];
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
@@ -68,6 +70,10 @@ export function cleanNight(raw) {
   else throw new Error('The date must look like 2026-10-13');
 
   n.theme = text(raw.theme, 120, 'The theme') || null;
+  if (raw.edition != null && raw.edition !== '') {
+    if (!EDITIONS.includes(raw.edition)) throw new Error(`The edition must be one of: ${EDITIONS.join(', ')}`);
+    n.edition = raw.edition;
+  }
 
   if (!Array.isArray(raw.attendees) || raw.attendees.length > 20) throw new Error('Attendees must be a list of up to 20 names');
   n.attendees = raw.attendees.map((a) => name(a, 'An attendee'));

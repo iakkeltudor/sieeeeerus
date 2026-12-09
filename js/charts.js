@@ -7,6 +7,17 @@ export const fmt = (x, digits = 2) =>
 
 export const shortId = (id) => id.replace(/^Quiz\s*/i, '');
 
+// Special nights ("edition": "girls" / "boys") get a coloured, marked x-axis label.
+export const EDITION_MARK = { girls: '♀', boys: '♂' };
+let editions = new Map(); // night id -> edition
+export const setEditions = (nights) => { editions = new Map(nights.filter((n) => n.edition).map((n) => [n.id, n.edition])); };
+function nightLabel(id, attrs, svg) {
+  const ed = editions.get(id);
+  const t = el('text', { ...attrs, ...(ed ? { class: `ed-label ed-${ed}` } : {}) }, svg);
+  t.textContent = ed ? `${shortId(id)}${EDITION_MARK[ed]}` : shortId(id);
+  return t;
+}
+
 function el(name, attrs = {}, parent) {
   const node = document.createElementNS(SVG, name);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -86,7 +97,7 @@ export function pointsChart(nights, W = 560) {
     el('text', { x: m.l - 8, y: y(t) + 4, 'text-anchor': 'end' }, svg).textContent = t;
   }
   played.forEach((n, i) => {
-    el('text', { x: x(i), y: H - m.b + 18, 'text-anchor': 'middle' }, svg).textContent = shortId(n.id);
+    nightLabel(n.id, { x: x(i), y: H - m.b + 18, 'text-anchor': 'middle' }, svg);
   });
   el('text', { x: (m.l + W - m.r) / 2, y: H - 4, 'text-anchor': 'middle', class: 'label' }, svg).textContent = 'Quiz night';
 
@@ -211,7 +222,7 @@ export function raceChart(data, W = 560) {
     el('text', { x: m.l - 8, y: y(t) + 4, 'text-anchor': 'end' }, svg).textContent = t;
   }
   nights.forEach((id, i) => {
-    el('text', { x: x(i), y: H - m.b + 18, 'text-anchor': 'middle' }, svg).textContent = shortId(id);
+    nightLabel(id, { x: x(i), y: H - m.b + 18, 'text-anchor': 'middle' }, svg);
   });
   el('text', { x: (m.l + W - m.r) / 2, y: H - 4, 'text-anchor': 'middle', class: 'label' }, svg).textContent = 'Quiz';
 

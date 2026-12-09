@@ -199,7 +199,7 @@ test('season 4 beers after quiz 1 (Marc drank the most, 7)', () => {
   const raw = load('season-4.json');
   const b = scoreSeason({ ...raw, nights: raw.nights.filter((n) => n.id === 'Quiz 1') }).beers;
   assert.equal(b.total, 31);
-  assert.deepEqual(b.record, { count: 7, holders: [{ player: 'Marc', night: 'Quiz 1' }] });
+  assert.deepEqual(b.record, { count: 7, holders: [{ player: 'Marc', night: 'Quiz 1', away: false }] });
   assert.deepEqual(b.types, [{ name: 'Birra', count: 24 }, { name: 'Ciuc', count: 6 }, { name: 'Heineken', count: 1 }]);
   assert.deepEqual(b.rows.filter((r) => r.nightsLogged).map((r) => [r.rank, r.name, r.total]),
     [[1, 'Marc', 7], [2, 'Iakkel', 6], [2, 'Dragos', 6], [2, 'Muri', 6], [2, 'Alin', 6]]);
@@ -298,7 +298,7 @@ test('beer tracker: totals, per night, favourites, types and record', () => {
   assert.equal(b.nights, 2);
   assert.equal(b.total, 8);
   assert.equal(b.perNight, 4);
-  assert.deepEqual(b.record, { count: 4, holders: [{ player: 'Bogdan', night: 'Quiz 2' }] });
+  assert.deepEqual(b.record, { count: 4, holders: [{ player: 'Bogdan', night: 'Quiz 2', away: false }] });
   assert.deepEqual(b.rows.map((r) => [r.rank, r.name, r.total, r.nightsLogged, r.perNight]),
     [[1, 'Bogdan', 5, 2, 2.5], [2, 'Ana', 3, 2, 1.5], [3, 'Cris', 0, 1, 0]]);
   // Names are matched ignoring case and spaces; the first spelling is kept.
@@ -318,15 +318,35 @@ test('beer record lists everyone tied for it', () => {
     ],
   });
   assert.deepEqual(s.beers.record, { count: 3, holders: [
-    { player: 'Ana', night: 'Quiz 1' }, { player: 'Bogdan', night: 'Quiz 2' }, { player: 'Cris', night: 'Quiz 2' },
+    { player: 'Ana', night: 'Quiz 1', away: false }, { player: 'Bogdan', night: 'Quiz 2', away: false }, { player: 'Cris', night: 'Quiz 2', away: false },
   ] });
+});
+
+test('beers drunk with another team count for the person, not for the team', () => {
+  const s = scoreSeason({
+    season: 0,
+    players: ['Ana', 'Bogdan'],
+    nights: [
+      { id: 'Quiz 1', rounds: r10, attendees: ['Ana', 'Bogdan'], cheats: [], beers: { Ana: { Ursus: 2 }, Bogdan: { Ursus: 3 } } },
+      // Bogdan was at the quiz with another team.
+      { id: 'Quiz 2', rounds: r10, attendees: ['Ana'], cheats: [], beers: { Ana: { Ursus: 4 }, Bogdan: { Unknown: 5 } } },
+    ],
+  });
+  const b = s.beers;
+  assert.equal(b.total, 14);
+  assert.equal(b.away, 5);
+  assert.equal(b.perNight, 4.5); // (14 - 5) team beers over 2 nights
+  const bogdan = b.rows.find((r) => r.name === 'Bogdan');
+  assert.deepEqual([bogdan.rank, bogdan.total, bogdan.away, bogdan.nightsLogged, bogdan.perNight], [1, 8, 5, 2, 4]);
+  assert.deepEqual(b.record, { count: 5, holders: [{ player: 'Bogdan', night: 'Quiz 2', away: true }] });
 });
 
 test('beer validation', () => {
   const roster = ['Ana', 'Bogdan'];
   const night = (beers) => ({ attendees: ['Ana'], beers, cheats: [] });
   assert.deepEqual(validateNight(night({ Ana: { Ursus: 2 } }), roster), []);
-  assert.deepEqual(validateNight(night({ Bogdan: { Ursus: 1 } }), roster), ["beers: Bogdan has beers but isn't listed as attending"]);
+  // Someone on the roster can have beers without attending: they played for another team.
+  assert.deepEqual(validateNight(night({ Bogdan: { Ursus: 1 } }), roster), []);
   assert.deepEqual(validateNight(night({ Zed: { Ursus: 1 } }), roster), ['beers: "Zed" is not in the season\'s players list']);
   assert.deepEqual(validateNight(night({ Ana: { Ursus: 0 } }), roster), ["beers: Ana's Ursus count must be a number above 0"]);
   assert.deepEqual(validateNight(night({ Ana: { ' ': 1 } }), roster), ['beers: Ana has a beer with no name']);
@@ -357,6 +377,12 @@ test('beerTypes validation: shape, zero/negative counts, and must match the per-
   assert.deepEqual(validateNight(night(undefined, { Ursus: 0 }), roster), ['beerTypes: Ursus count must be a number above 0']);
   assert.deepEqual(validateNight(night(undefined, { ' ': 2 }), roster), ['beerTypes has a beer with no name']);
   assert.deepEqual(validateNight(night(undefined, ['Ursus']), roster), ['beerTypes must look like { "Beer": 18 }']);
+});
+
+test('edition marks a girls or boys quiz', () => {
+  assert.deepEqual(validateNight({ edition: 'girls', cheats: [] }), []);
+  assert.deepEqual(validateNight({ edition: 'boys', cheats: [] }), []);
+  assert.deepEqual(validateNight({ edition: 'mixed', cheats: [] }), ['edition must be "girls" or "boys", not "mixed"']);
 });
 
 test('a season without a players list has no attendance', () => {

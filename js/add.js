@@ -1,7 +1,7 @@
 // The add-a-night form. It builds one night, checks it with the same rules the site uses, shows
 // the result before anything is sent, then asks GitHub to run the "Save quiz night" action.
-import { ROUNDS, CHEATS, PERSONAL, scoreSeason, validateNight, nightPersonal } from './scoring.js?v=7';
-import { cleanNight, NIGHT_KEYS } from './night.js?v=1';
+import { ROUNDS, CHEATS, PERSONAL, scoreSeason, validateNight, nightPersonal } from './scoring.js?v=9';
+import { cleanNight, NIGHT_KEYS } from './night.js?v=2';
 
 const REPO = 'iakkeltudor/sieeeeerus';
 const TOKEN_KEY = 'sq-token';
@@ -53,6 +53,9 @@ const blank = () => ({
   mode: 'add', editId: null, id: suggestId(), date: today(), theme: '', place: '', guests: '',
   attendees: [], newPlayers: [], rounds: Array(8).fill(''), topics: { 4: '', 5: '', 7: '' }, joker: null, cheats: [],
   entries: [], beers: {}, typed: {}, beerTypes: [],
+  // Kept as-is when editing: not shown in the form. `away` is beers for people who drank with
+  // another team that night (they aren't in attendees).
+  edition: null, away: {},
 });
 const isDirty = () => state.attendees.length || state.theme || state.rounds.some((r) => r !== '') || state.entries.length;
 
@@ -64,11 +67,13 @@ function fromNight(n) {
     attendees: [...n.attendees], rounds: n.rounds.map(String), joker: n.joker ?? null, cheats: [...(n.cheats ?? [])],
     topics: { 4: n.topics?.[4] ?? '', 5: n.topics?.[5] ?? '', 7: n.topics?.[7] ?? '' },
     beerTypes: Object.entries(n.beerTypes ?? {}).map(([name, count]) => ({ name, count: String(count) })),
+    edition: n.edition ?? null,
   });
   for (const [round, people] of Object.entries(n.personal ?? {})) {
     for (const [player, cats] of Object.entries(people)) for (const [cat, v] of Object.entries(cats)) s.entries.push({ round, player, cat, n: v });
   }
   for (const [player, drinks] of Object.entries(n.beers ?? {})) {
+    if (!n.attendees.includes(player)) { s.away[player] = { ...drinks }; continue; }
     for (const [beer, count] of Object.entries(drinks)) {
       if (beer.toLowerCase() === 'unknown') s.beers[player] = count;
       else (s.typed[player] ??= {})[beer] = count;
@@ -91,6 +96,8 @@ function buildRaw() {
     if ((state.beers[p] ?? 0) > 0) drinks.Unknown = state.beers[p];
     if (Object.keys(drinks).length) beers[p] = drinks;
   }
+  // Beers drunk with another team stay, unless that person is now ticked as going.
+  for (const [p, drinks] of Object.entries(state.away ?? {})) if (!state.attendees.includes(p)) beers[p] = { ...drinks };
   const beerTypes = {};
   for (const t of state.beerTypes) {
     const name = t.name.trim();
@@ -98,7 +105,7 @@ function buildRaw() {
     if (name && count > 0) beerTypes[name] = count;
   }
   return {
-    id: state.id.trim(), date: state.date || null, theme: state.theme, attendees: [...state.attendees],
+    id: state.id.trim(), date: state.date || null, theme: state.theme, edition: state.edition ?? null, attendees: [...state.attendees],
     guests: parseNum(state.guests) || 0, place: state.place === '' ? null : parseNum(state.place),
     rounds: state.rounds.map(parseNum), topics: { ...state.topics }, joker: state.joker, cheats: [...state.cheats],
     personal, beers, beerTypes,
