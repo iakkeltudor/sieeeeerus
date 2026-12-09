@@ -205,6 +205,33 @@
         "Marc": { "Unknown": 6 },
         "Madaras": { "Unknown": 8 }
       }
+    },
+    {
+      "id": "Quiz 8",
+      "date": "2026-12-08",
+      "theme": "Cars / Logo",
+      "attendees": ["Iakkel", "Dragos", "Muri", "Marc", "Claudiu", "Paul"],
+      "place": 2,
+      "rounds": [8, 9, 10.5, 11, 10, 10, 11, 9.75],
+      "topics": { "4": "Cars", "5": "Logo", "7": "Recunoaste Romanul" },
+      "joker": 6,
+      "cheats": [],
+      "personal": {
+        "1": { "Dragos": { "ci": 1 } },
+        "3": { "Dragos": { "ci": 1 }, "Paul": { "ci": 1 } },
+        "4": { "Dragos": { "ci": 2 } },
+        "5": { "Dragos": { "ci": 1 } },
+        "7": { "Marc": { "save": 1 } },
+        "8": { "Iakkel": { "ci": 0.5 }, "Marc": { "ci": 1 } }
+      },
+      "beers": {
+        "Claudiu": { "Unknown": 4 },
+        "Dragos": { "Unknown": 5 },
+        "Iakkel": { "Unknown": 6 },
+        "Marc": { "Unknown": 7 },
+        "Muri": { "Unknown": 7 },
+        "Paul": { "Unknown": 7 }
+      }
     }
   ]
 }
